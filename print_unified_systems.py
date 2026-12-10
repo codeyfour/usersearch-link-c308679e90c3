@@ -18,8 +18,8 @@ import importlib.util
 import io
 import math
 from pathlib import Path
-# [Desktop Tkinter import moved to print_unified_systems-D.py]
-# [Desktop Tkinter import moved to print_unified_systems-D.py]
+import tkinter as tk
+from tkinter import ttk
 
 _BNN_MOD = None
 _WEST_MOD = None
@@ -189,23 +189,284 @@ def _palette_and_font(options: dict) -> tuple[dict, str]:
 # 1. PRINT DIALOG UI & OPTION WIRING HELPERS (CALLED BY print_manager.py)
 # =============================================================================
 
-# [Desktop UI `init_unified_dialog_vars` moved to print_unified_systems-D.py]
+def init_unified_dialog_vars(dlg) -> None:
+    meta = dlg.chart.get("meta")
+    for k in UNIFIED_OPTION_KEYS:
+        setattr(dlg, f"{k}_var", tk.BooleanVar(value=(k == "inc_ashtakavarga_interp")))
+    dlg.kp_strong_only_var = tk.BooleanVar(value=False)
+    raw_g = str(getattr(meta, "gender", "Male") or "Male").strip().lower()
+    dlg.bnn_gender_var = tk.StringVar(value=("Female" if raw_g.startswith("f") else "Male"))
+    dlg.west_house_system_var = tk.StringVar(value="Placidus")
+    dlg.west_acg_city_var = tk.StringVar(value="Birth Location")
+    dlg._west_acg_custom_places = {}  # PRINT_WEST_ACG_PLACES_CATALOG_V1
+    dlg.panchang_muhurta_event_var = tk.StringVar(value="Vivaha (Marriage / Wedding)")
+    _num_def_dt = datetime.date.today().strftime("%Y-%m-%d")
+    _num_def_dc = True
+    try:
+        _host_nws = getattr(dlg.master, "numerology_workspace", None)
+        if _host_nws is not None:
+            _num_def_dt = str(_host_nws.target_date_var.get() or _num_def_dt).strip()
+            _num_def_dc = bool(_host_nws.loshu_inc_dc_var.get())
+    except Exception:
+        pass
+    dlg.num_forecast_date_var = tk.StringVar(value=_num_def_dt)
+    dlg.num_inc_dc_var = tk.BooleanVar(value=_num_def_dc)
+    _now_y = datetime.datetime.now().year
+    dlg.annual_year_var = tk.IntVar(value=_now_y)
+    dlg.running_years_var = tk.StringVar(value="1.0")
+    dlg.node_direction_var = tk.StringVar(value="Forward")
+    dlg.sudarshana_preset_var = tk.StringVar(value="Classic (Lagna / Chandra / Surya)")
 
 
-# [Desktop UI `attach_unified_dialog_controls` moved to print_unified_systems-D.py]
+def attach_unified_dialog_controls(dlg, chk_grid: ttk.Frame) -> None:
+    """LAYMAN_FIRST_UNIFIED_DIALOG_V1 — Technical unified sections (41..62); layman items live in Part I."""
+    next_row = max(42, chk_grid.grid_size()[1])
+    wrap = ttk.Frame(chk_grid)
+    wrap.grid(row=next_row, column=0, columnspan=2, sticky="ew", pady=(6, 4))
+
+    # --- Additional Vedic Technical Reports ---
+    ttk.Separator(wrap, orient="horizontal").pack(fill=tk.X, pady=(4, 4))
+    ved_bar = ttk.Frame(wrap)
+    ved_bar.pack(fill=tk.X, pady=(0, 2))
+    ttk.Label(
+        ved_bar, text="—— Additional Vedic Technical Reports ——",
+        font=("Segoe UI", 9, "italic", "bold"), foreground="#10345c",
+    ).pack(side=tk.LEFT)
+    ttk.Label(ved_bar, text="  Annual Year (Varshaphal/TP/Tajaka/Exact Date):").pack(side=tk.LEFT, padx=(8, 3))
+    ttk.Spinbox(ved_bar, from_=1800, to=2400, textvariable=dlg.annual_year_var, width=5).pack(side=tk.LEFT)
+
+    ttk.Checkbutton(wrap, text="41. Bhava Chalit (Cuspal ±15°) Chart (SVG) & Shifted Planets Table", variable=dlg.inc_bhava_chalit_var).pack(anchor=tk.W, pady=1)
+
+    sud_row = ttk.Frame(wrap)
+    sud_row.pack(fill=tk.X, pady=1)
+    ttk.Checkbutton(sud_row, text="42. Sudarshana Chakra — 3-Ring Clockwise Chart (SVG) — Preset:", variable=dlg.inc_sudarshana_chakra_var).pack(side=tk.LEFT)
+    ttk.Combobox(sud_row, textvariable=dlg.sudarshana_preset_var, values=["Classic (Lagna / Chandra / Surya)", "Lagna / Navamsa (D9) / Transit"], state="readonly", width=29).pack(side=tk.LEFT, padx=6)
+
+    ttk.Checkbutton(wrap, text="43. Current Running 5-Level Vimshottari Dasha Stack (MD → AD → PD → Sookshma → Prana)", variable=dlg.inc_dasha_5level_var).pack(anchor=tk.W, pady=1)
+
+    run30_row = ttk.Frame(wrap)
+    run30_row.pack(fill=tk.X, pady=1)
+    ttk.Checkbutton(run30_row, text="44. 30° Running Chart (Uniform Progression) — Years:", variable=dlg.inc_uniform_30_running_var).pack(side=tk.LEFT)
+    ttk.Entry(run30_row, textvariable=dlg.running_years_var, width=5).pack(side=tk.LEFT, padx=4)
+    ttk.Label(run30_row, text="Rahu/Ketu:").pack(side=tk.LEFT, padx=(4, 2))
+    ttk.Combobox(run30_row, textvariable=dlg.node_direction_var, values=["Forward", "Backward"], state="readonly", width=9).pack(side=tk.LEFT)
+
+    ttk.Checkbutton(wrap, text="45. Tajaka Neelakanthi Annual Analysis — Muntha, Pancha-Adhikaris, Varsheshwara & Yogas", variable=dlg.inc_tajaka_analysis_var).pack(anchor=tk.W, pady=1)
+    ttk.Checkbutton(wrap, text="46. Ashtakavarga Interpretation — Wealth Ratios, 12-House Mansagari, Life Arc, BAV 0–8 & Gochara", variable=dlg.inc_ashtakavarga_interp_var).pack(anchor=tk.W, pady=1)
+
+    # --- Additional KP Technical Reports ---
+    ttk.Separator(wrap, orient="horizontal").pack(fill=tk.X, pady=(8, 4))
+    ttk.Label(
+        wrap, text="—— Additional KP Technical Reports ——",
+        font=("Segoe UI", 9, "italic", "bold"), foreground="#176b87",
+    ).pack(anchor=tk.W, pady=(0, 2))
+
+    ttk.Checkbutton(wrap, text="47. KP Live Cusp Sub-Lord Rulings (Cusps I, VII, IX, X), Conjunctions, Hindu Aspects & Rahu/Ketu Agents", variable=dlg.inc_kp_cusp_rulings_var).pack(anchor=tk.W, pady=1)
+    ttk.Checkbutton(wrap, text="48. KP Planet-by-Planet Strongly Applicable CSV Indications (STRONG Only)", variable=dlg.inc_kp_planet_strong_var).pack(anchor=tk.W, pady=1)
+    ttk.Checkbutton(wrap, text="49. KP Running DBAS Cabinet (Maha–Bhukti–Antara–Sookshma) & Strongly Activated Events", variable=dlg.inc_kp_running_dba_var).pack(anchor=tk.W, pady=1)
+
+    # --- BNN Technical Reports (BNN Life Domains is in Part I #7) ---
+    ttk.Separator(wrap, orient="horizontal").pack(fill=tk.X, pady=(8, 4))
+    bnn_bar = ttk.Frame(wrap)
+    bnn_bar.pack(fill=tk.X, pady=(0, 2))
+    ttk.Label(
+        bnn_bar, text="—— Bhrigu Nandi Nadi Technical Modules (BNN Life Domains is in Part I #7) ——",
+        font=("Segoe UI", 9, "italic", "bold"), foreground="#7c2d12",
+    ).pack(side=tk.LEFT)
+    ttk.Label(bnn_bar, text="  Gender:").pack(side=tk.LEFT, padx=(8, 2))
+    ttk.Combobox(bnn_bar, textvariable=dlg.bnn_gender_var, values=["Male", "Female"], state="readonly", width=8).pack(side=tk.LEFT)
+    bnn_vars = (
+        dlg.inc_bnn_positions_var, dlg.inc_bnn_yogas_audit_var, dlg.inc_bnn_linkages_var,
+        dlg.inc_bnn_life_domains_var, dlg.inc_bnn_gochar_var, dlg.inc_bnn_progressions_var,
+    )
+    ttk.Button(bnn_bar, text="All BNN", width=8, command=lambda: [v.set(True) for v in bnn_vars]).pack(side=tk.LEFT, padx=(8, 2))
+    ttk.Button(bnn_bar, text="None", width=6, command=lambda: [v.set(False) for v in bnn_vars]).pack(side=tk.LEFT)
+
+    ttk.Checkbutton(wrap, text="50. BNN 1 — Rashi Chart (SVG), Planetary Positions, Directional Trines & Parivartana", variable=dlg.inc_bnn_positions_var).pack(anchor=tk.W, pady=1)
+    ttk.Checkbutton(wrap, text="51. BNN 2 — Special Yogas, 6-Step Audit, Marriage Diagnostic & R.G. Rao Sibling Count", variable=dlg.inc_bnn_yogas_audit_var).pack(anchor=tk.W, pady=1)
+    ttk.Checkbutton(wrap, text="52. BNN 3 — Nadi Linkages & Degree-Wise Karmic Chains (All 9 Karakas)", variable=dlg.inc_bnn_linkages_var).pack(anchor=tk.W, pady=1)
+    ttk.Checkbutton(wrap, text="53. BNN 5 — Gochar: Current Slow Transits (Jupiter, Saturn, Rahu, Ketu)", variable=dlg.inc_bnn_gochar_var).pack(anchor=tk.W, pady=1)
+    ttk.Checkbutton(wrap, text="54. BNN 6 — 12-Year Jupiter & 30-Year Saturn Progression Cycles (Ages 1–84)", variable=dlg.inc_bnn_progressions_var).pack(anchor=tk.W, pady=1)
+
+    # --- Western Complete Reports (5 Modules) ---
+    ttk.Separator(wrap, orient="horizontal").pack(fill=tk.X, pady=(8, 4))
+    west_bar = ttk.Frame(wrap)
+    west_bar.pack(fill=tk.X, pady=(0, 2))
+    ttk.Label(
+        west_bar, text="—— Western Astrology & Astrocartography (Western Tab — All 5 Reports) ——",
+        font=("Segoe UI", 9, "italic", "bold"), foreground="#1d4ed8",
+    ).pack(side=tk.LEFT)
+    ttk.Label(west_bar, text="  Houses:").pack(side=tk.LEFT, padx=(6, 2))
+    ttk.Combobox(west_bar, textvariable=dlg.west_house_system_var, values=["Placidus", "Koch", "Whole Sign", "Equal House", "Campanus", "Regiomontanus", "Porphyry"], state="readonly", width=11).pack(side=tk.LEFT)
+    ttk.Label(west_bar, text="  ACG:").pack(side=tk.LEFT, padx=(6, 2))
+    west_acg_cb = ttk.Combobox(
+        west_bar, textvariable=dlg.west_acg_city_var,
+        values=["Birth Location", "New York, USA", "London, UK", "New Delhi, India", "Mumbai, India", "Hyderabad, India", "Bengaluru, India", "Dubai, UAE", "Singapore", "Tokyo, Japan", "Sydney, Australia", "Toronto, Canada"],
+        state="readonly", width=16,
+    )
+    west_acg_cb.pack(side=tk.LEFT)
+
+    def _pick_print_west_acg_place():
+        try:
+            import places_catalog_manager as _pcm_p
+            cur_v = (dlg.west_acg_city_var.get() or "").strip()
+            ic = cur_v.rsplit(",", 1)[-1].strip() if "," in cur_v else "India"
+            picked = _pcm_p.open_place_search_dialog(dlg, initial_country=ic or "India", initial_place="")
+            if picked is not None:
+                lbl = (picked.get("label") or f"{picked.get('place', '')}, {picked.get('country', '')}").strip(", ")
+                if not hasattr(dlg, "_west_acg_custom_places"):
+                    dlg._west_acg_custom_places = {}
+                dlg._west_acg_custom_places[lbl] = (float(picked["latitude"]), float(picked["longitude"]))
+                vals = list(west_acg_cb["values"])
+                if lbl not in vals:
+                    west_acg_cb["values"] = [vals[0], lbl] + vals[1:] if vals else [lbl]
+                dlg.west_acg_city_var.set(lbl)
+        except Exception:
+            pass
+
+    ttk.Button(west_bar, text="🔍", width=3, command=_pick_print_west_acg_place).pack(side=tk.LEFT, padx=(2, 2))
+    west_vars = (
+        dlg.inc_west_natal_var, dlg.inc_west_cusps_temp_var, dlg.inc_west_aspects_var,
+        dlg.inc_west_progressions_var, dlg.inc_west_acg_var,
+    )
+    ttk.Button(west_bar, text="All Western", width=10, command=lambda: [v.set(True) for v in west_vars]).pack(side=tk.LEFT, padx=(6, 2))
+    ttk.Button(west_bar, text="None", width=6, command=lambda: [v.set(False) for v in west_vars]).pack(side=tk.LEFT)
+
+    ttk.Checkbutton(wrap, text="55. Western 1 — Tropical Natal Wheel (SVG), Outer Bodies, Chiron, Lilith & Essential Dignities", variable=dlg.inc_west_natal_var).pack(anchor=tk.W, pady=1)
+    ttk.Checkbutton(wrap, text="56. Western 2 — 12 House Cusps & Element / Modality / Hemisphere Temperament (SVG Bars)", variable=dlg.inc_west_cusps_temp_var).pack(anchor=tk.W, pady=1)
+    ttk.Checkbutton(wrap, text="57. Western 3 — Ptolemaic/Keplerian Aspect Matrix Grid (SVG) & Complete Aspectarian", variable=dlg.inc_west_aspects_var).pack(anchor=tk.W, pady=1)
+    ttk.Checkbutton(wrap, text="58. Western 4 — Secondary Progressions & Solar Arc Directions (Bi-Wheel SVG + Aspects)", variable=dlg.inc_west_progressions_var).pack(anchor=tk.W, pady=1)
+    ttk.Checkbutton(wrap, text="59. Western 5 — Astrocartography (ACG) World Map (SVG) & Relocation Analysis", variable=dlg.inc_west_acg_var).pack(anchor=tk.W, pady=1)
+
+    # --- Panchang & Muhurta Reports (Tab 11) ---
+    ttk.Separator(wrap, orient="horizontal").pack(fill=tk.X, pady=(8, 4))
+    pm_bar = ttk.Frame(wrap)
+    pm_bar.pack(fill=tk.X, pady=(0, 2))
+    ttk.Label(
+        pm_bar, text="—— Panchang Calendar & Automated Muhurta (Tab 11) ——",
+        font=("Segoe UI", 9, "italic", "bold"), foreground="#0f766e",
+    ).pack(side=tk.LEFT)
+    ttk.Label(pm_bar, text="  Muhurta:").pack(side=tk.LEFT, padx=(6, 2))
+    ttk.Combobox(
+        pm_bar, textvariable=dlg.panchang_muhurta_event_var,
+        values=[
+            "Vivaha (Marriage / Wedding)",
+            "Griha Pravesh (Housewarming — New Home Entry)",
+            "Vyapara Arambha (New Business / Shop / Office Opening)",
+            "Namakarana (Baby Naming Ceremony)",
+            "Annaprashana (First Solid Food / Rice Feeding)",
+            "Upanayana (Sacred Thread / Yajnopavita)",
+            "Bhumi Pujan / Shilanyas (Foundation Stone Laying)",
+            "Vahana Kraya (Vehicle / Car Purchase & Delivery)",
+            "Yatra / Videsha Gamana (Auspicious Travel / Foreign Trip)",
+        ],
+        state="readonly", width=26,
+    ).pack(side=tk.LEFT)
+
+    ttk.Checkbutton(wrap, text="60. Panchang 1 — Daily Panchang, Choghadiya & 24 Planetary Horas", variable=dlg.inc_panchang_daily_var).pack(anchor=tk.W, pady=1)
+    ttk.Checkbutton(wrap, text="61. Panchang 2 — Monthly Panchang Calendar + Festivals Listed Below", variable=dlg.inc_panchang_monthly_cal_var).pack(anchor=tk.W, pady=1)
+    ttk.Checkbutton(wrap, text="62. Panchang 3 — Automated Muhurta Picker Shortlist (Next 90 Days)", variable=dlg.inc_panchang_muhurta_var).pack(anchor=tk.W, pady=1)
+
+    if hasattr(dlg, "print_model_combo"):
+        user_models = sorted(dlg._read_print_models().keys()) if hasattr(dlg, "_read_print_models") else []
+        clean_models = [
+            "Layman Client Report (Basic + D1/D9 + Predictions)",
+            "Quick Summary",
+            "Full Horoscope",
+            "Chronological Life Report (All Systems)",
+            "Vedic Complete Report (All 18 Vargas + All Vedic Modules)",
+            "All Systems (Vedic + BNN + KP + Western)",
+            "Ashtakavarga Complete Report",
+            "KP Complete Report",
+            "BNN Complete Report",
+            "Western & Astrocartography Complete Report",
+            "Numerology Complete Report",
+            "Divisional Focus",
+            "Strength & Dasha",
+            "Custom",
+        ]
+        for um in user_models:
+            if um not in clean_models:
+                clean_models.append(um)
+        dlg.print_model_combo["values"] = clean_models
 
 
+def collect_unified_dialog_options(dlg) -> dict:
+    out = {k: bool(getattr(dlg, f"{k}_var").get()) for k in UNIFIED_OPTION_KEYS if hasattr(dlg, f"{k}_var")}
+    if hasattr(dlg, "kp_strong_only_var"):
+        out["kp_strong_only"] = bool(dlg.kp_strong_only_var.get())
+    if hasattr(dlg, "bnn_gender_var"):
+        out["bnn_gender"] = dlg.bnn_gender_var.get()
+    if hasattr(dlg, "west_house_system_var"):
+        out["west_house_system"] = dlg.west_house_system_var.get()
+    if hasattr(dlg, "west_acg_city_var"):
+        out["west_acg_city"] = dlg.west_acg_city_var.get()
+        _w_cust = getattr(dlg, "_west_acg_custom_places", {}) or {}
+        if out["west_acg_city"] in _w_cust:
+            out["west_acg_lat"], out["west_acg_lon"] = _w_cust[out["west_acg_city"]]
+    if hasattr(dlg, "panchang_muhurta_event_var"):
+        out["panchang_muhurta_event"] = dlg.panchang_muhurta_event_var.get()
+    if hasattr(dlg, "num_forecast_date_var"):
+        out["num_forecast_date"] = dlg.num_forecast_date_var.get().strip()
+    if hasattr(dlg, "num_inc_dc_var"):
+        out["num_inc_dc"] = bool(dlg.num_inc_dc_var.get())
+    if hasattr(dlg, "annual_year_var"):
+        try:
+            _ay = int(dlg.annual_year_var.get())
+            out["varshaphal_year"] = _ay
+            out["tithi_pravesha_year"] = _ay
+            out["exact_date_year"] = _ay
+        except Exception:
+            pass
+    if hasattr(dlg, "running_years_var"):
+        try:
+            out["running_years"] = float(dlg.running_years_var.get())
+        except Exception:
+            out["running_years"] = 1.0
+    if hasattr(dlg, "node_direction_var"):
+        out["node_direction"] = dlg.node_direction_var.get()
+    if hasattr(dlg, "sudarshana_preset_var"):
+        out["sudarshana_preset"] = dlg.sudarshana_preset_var.get()
+    return out
 
-# [Desktop UI `collect_unified_dialog_options` moved to print_unified_systems-D.py]
+
+def set_all_unified_dialog_vars(dlg, flag: bool) -> None:
+    for k in UNIFIED_OPTION_KEYS:
+        v = getattr(dlg, f"{k}_var", None)
+        if v is not None:
+            v.set(bool(flag))
 
 
-# [Desktop UI `set_all_unified_dialog_vars` moved to print_unified_systems-D.py]
-
-
-# [Desktop UI `apply_unified_model_sections` moved to print_unified_systems-D.py]
+def apply_unified_model_sections(dlg, sections: dict) -> None:
+    for k in UNIFIED_OPTION_KEYS:
+        v = getattr(dlg, f"{k}_var", None)
+        if v is not None:
+            v.set(bool(sections.get(k, False)))
+    if "kp_strong_only" in sections and hasattr(dlg, "kp_strong_only_var"):
+        dlg.kp_strong_only_var.set(bool(sections["kp_strong_only"]))
 
 
 def get_builtin_unified_model(name: str, all_vargas: list[str], has_notes: bool) -> dict | None:
+    if name == "Layman Client Report (Basic + D1/D9 + Predictions)":
+        return {
+            "vargas": ["D1", "D9"],
+            "sections": {
+                "inc_toc_page": True,
+                "inc_basic": True,
+                "inc_general_predictions": True,
+                "inc_vedic_dosha_remedies": True,
+                "inc_bphs_yogas": True,
+                "inc_research_yogas": True,
+                "inc_chronological_life_report": True,
+                "inc_research_remedies": True,
+                "inc_bnn_life_domains": True,
+                "inc_kp_events_scan": True,
+                "inc_num_profile": True,
+                "inc_num_loshu": True,
+                "inc_notes": has_notes,
+            },
+            "cover": True,
+        }
     if name == "All Systems (Vedic + BNN + KP + Western)":
         all_keys = (
             "inc_toc_page", "inc_basic", "inc_graha", "inc_bcp", "inc_shadbala", "inc_bhavabala",
@@ -1477,108 +1738,134 @@ def _get_part2_core_for_print():
     return _load_sibling_module("2-Antharyaami.py", "antharyaami_part2_print", existing_sys_key="antharyaami_part2")
 
 
-# SURGICAL_DOSHA_REMEDY_DICT_FIX_V1
-def _pus_format_dosha_remedy_li(rem, tr_fn=None) -> str:
-    """Format a V14 structured Dosha remedy dict (or stringified dict/text) as clean HTML <li>."""
-    import ast as _ast
-    import html as _html
+def _clean_inline_dict_text(text: str) -> str:
+    """Convert inline Python dict literals like {'Lagna': 3, 'Moon': 9} into clean readable text."""
+    import ast as _ast_d
+    import re as _re_d
+    s = str(text or "")
+    if "{" not in s or "}" not in s:
+        return s
 
-    def _tr(val: str) -> str:
-        if callable(tr_fn) and val:
-            try:
-                return str(tr_fn(val))
-            except Exception:
-                pass
-        return val
+    def _rep(m):
+        raw = m.group(0)
+        try:
+            obj = _ast_d.literal_eval(raw)
+            if isinstance(obj, dict) and obj:
+                parts = []
+                for k, v in obj.items():
+                    v_str = f"H{v}" if isinstance(v, int) else str(v)
+                    parts.append(f"{k}: {v_str}")
+                return ", ".join(parts)
+        except Exception:
+            pass
+        return raw
 
-    obj = rem
-    if isinstance(obj, str):
-        unesc = _html.unescape(obj).strip()
-        if unesc.startswith("{") and unesc.endswith("}"):
-            try:
-                parsed = _ast.literal_eval(unesc)
-                if isinstance(parsed, dict):
-                    obj = parsed
-            except Exception:
-                pass
+    return _re_d.sub(r"\{[^{}]+\}", _rep, s)
 
+
+def _normalize_remedy_obj(r):
+    """Return a dict if r is a dict or stringified dict; otherwise return clean text."""
+    import ast as _ast_d
+    if isinstance(r, dict):
+        return r
+    s = str(r or "").strip()
+    if s.startswith("{") and s.endswith("}"):
+        try:
+            obj = _ast_d.literal_eval(s)
+            if isinstance(obj, dict):
+                return obj
+        except Exception:
+            pass
+    return s
+
+
+def _is_empty_val(val) -> bool:
+    s = str(val or "").strip()
+    return (not s) or s.lower() in ("-", "—", "none", "n/a", "na")
+
+
+def _format_remedy_html(r, compact: bool = False) -> str:
+    """Render a remedy dict or string into clean, layman-readable HTML (zero raw dict syntax)."""
+    obj = _normalize_remedy_obj(r)
+    if not isinstance(obj, dict):
+        return html.escape(str(obj))
+
+    r_type = str(obj.get("type") or "").strip()
+    r_text = str(obj.get("remedy") or "").strip()
+    if r_type.startswith("LK "):
+        r_type = r_type[3:].strip()
+
+    head = (
+        f"<strong>[{html.escape(r_type)}]</strong> {html.escape(r_text)}"
+        if (r_type and not _is_empty_val(r_type))
+        else f"<strong>{html.escape(r_text)}</strong>"
+    )
+
+    meta_bits: list[str] = []
+    mantra = str(obj.get("mantra") or "").strip()
+    if not _is_empty_val(mantra):
+        meta_bits.append(f"<em>Mantra:</em> {html.escape(mantra)}")
+
+    deity = str(obj.get("deity") or "").strip()
+    if not _is_empty_val(deity) and deity.lower() != "any":
+        meta_bits.append(f"<b>Deity:</b> {html.escape(deity)}")
+
+    day = str(obj.get("day") or "").strip()
+    timing = str(obj.get("timing") or "").strip()
+    if not _is_empty_val(day) and day.lower() != "any":
+        day_str = day + (f" ({timing})" if (not _is_empty_val(timing) and timing.lower() != "any") else "")
+        meta_bits.append(f"<b>Day:</b> {html.escape(day_str)}")
+
+    count = str(obj.get("count") or "").strip()
+    if not _is_empty_val(count):
+        meta_bits.append(f"<b>Schedule:</b> {html.escape(count.replace(' | ', ', '))}")
+
+    daan = str(obj.get("daan") or "").strip()
+    if not _is_empty_val(daan) and not compact:
+        meta_bits.append(f"<b>Items/Daan:</b> {html.escape(daan)}")
+
+    gem = str(obj.get("gem") or "").strip()
+    if not _is_empty_val(gem):
+        meta_bits.append(f"<b>Gem:</b> {html.escape(gem)}")
+
+    if not compact:
+        direction = str(obj.get("direction") or "").strip()
+        if not _is_empty_val(direction) and direction.lower() != "any":
+            meta_bits.append(f"<b>Direction:</b> {html.escape(direction)}")
+
+        avoid = str(obj.get("avoidances") or "").strip()
+        if not _is_empty_val(avoid):
+            meta_bits.append(f"<b>Avoid:</b> {html.escape(avoid)}")
+
+        notes = str(obj.get("notes") or "").strip()
+        if not _is_empty_val(notes) and not notes.lower().startswith("quick summary:"):
+            meta_bits.append(f"<b>Note:</b> {html.escape(notes)}")
+
+    if meta_bits:
+        sep = "<br/>" if not compact else " — "
+        return f"{head}{sep}<span style='font-size:0.86em;color:#475569;'>{' · '.join(meta_bits)}</span>"
+    return head
+
+
+def _remedy_dedup_key(r) -> str:
+    obj = _normalize_remedy_obj(r)
     if isinstance(obj, dict):
-        r_type = _html.escape(_tr(str(obj.get("type", "")).strip()))
-        title = _html.escape(
-            _tr(str(obj.get("remedy") or obj.get("title") or obj.get("name") or "").strip())
-        )
-        head = (
-            f"<strong>[{r_type}]</strong> {title}"
-            if (r_type and title)
-            else (title or r_type)
-        )
-        meta_fields = [
-            ("Mantra", obj.get("mantra")),
-            ("Deity", obj.get("deity")),
-            ("Day", obj.get("day")),
-            ("Gem", obj.get("gem")),
-            ("Daan", obj.get("daan")),
-            ("Count", obj.get("count")),
-            ("Notes", obj.get("notes")),
-        ]
-        details = []
-        for lbl, raw_val in meta_fields:
-            if raw_val is None:
-                continue
-            s_val = str(raw_val).strip()
-            if s_val in ("", "-", "None", "N/A"):
-                continue
-            disp_val = s_val if lbl == "Mantra" else _tr(s_val)
-            details.append(f"<strong>{_html.escape(_tr(lbl))}:</strong> {_html.escape(disp_val)}")
-        body = f"{head} — {' | '.join(details)}" if details else head
-        return f"<li>{body}</li>"
-
-    return f"<li>{_html.escape(_tr(str(obj).strip()))}</li>"
+        rid = str(obj.get("remedy_id") or "").strip()
+        if rid:
+            return rid.lower()
+        return f"{str(obj.get('type', '')).strip().lower()}|{str(obj.get('remedy', '')).strip().lower()}"
+    return str(obj).strip().lower()
 
 
-def _pus_format_dosha_remedy_text(rem, tr_fn=None) -> str:
-    """Format a V14 structured Dosha/Lal Kitab remedy dict (or string) as clean inline text."""
-    import ast as _ast
-    import html as _html
-
-    def _tr(val: str) -> str:
-        if callable(tr_fn) and val:
-            try:
-                return str(tr_fn(val))
-            except Exception:
-                pass
-        return val
-
-    obj = rem
-    if isinstance(obj, str):
-        unesc = _html.unescape(obj).strip()
-        if unesc.startswith("{") and unesc.endswith("}"):
-            try:
-                parsed = _ast.literal_eval(unesc)
-                if isinstance(parsed, dict):
-                    obj = parsed
-            except Exception:
-                pass
-
-    if isinstance(obj, dict):
-        r_type = _tr(str(obj.get("type", "")).strip())
-        title = _tr(str(obj.get("remedy") or obj.get("title") or obj.get("name") or "").strip())
-        head = f"[{r_type}] {title}" if (r_type and title) else (title or r_type)
-        parts = []
-        for lbl, key in (
-            ("Mantra", "mantra"), ("Deity", "deity"), ("Day", "day"),
-            ("Gem", "gem"), ("Daan", "daan"), ("Count", "count"), ("Notes", "notes"),
-        ):
-            val = obj.get(key)
-            if val is not None and str(val).strip() not in ("", "-", "None", "N/A"):
-                s_val = str(val).strip()
-                parts.append(f"{_tr(lbl)}: {s_val if key == 'Mantra' else _tr(s_val)}")
-        return f"{head} ({' | '.join(parts)})" if parts else head
-
-    return _tr(str(obj).strip())
+def _is_lalkitab_dosha_item(item: dict) -> bool:
+    src = str(item.get("source", "")).strip().lower().replace(" ", "").replace("-", "")
+    cat = str(item.get("category", "")).strip().lower()
+    nm = str(item.get("name", "")).strip()
+    return src in ("lalkitab", "lk") or nm.startswith("[LK]") or ("lal kitab" in cat) or ("lalkitab" in cat)
 
 
 def render_vedic_dosha_remedies_html(chart: dict, options: dict, lang: str, add_heading_fn) -> list[str]:
+    # DOSHA_CLEAN_FORMAT_V2
     if not options.get("inc_vedic_dosha_remedies", False):
         return []
     out: list[str] = []
@@ -1599,51 +1886,115 @@ def render_vedic_dosha_remedies_html(chart: dict, options: dict, lang: str, add_
         out.append("<p><em>No major Vedic Doshas or Lal Kitab afflictions detected for this horoscope.</em></p>")
         return out
 
-    vedic_items = [x for x in items if str(x.get("source", "Vedic")).lower() != "lalkitab"]
-    lk_items = [x for x in items if str(x.get("source", "")).lower() == "lalkitab"]
+    vedic_items = [x for x in items if not _is_lalkitab_dosha_item(x)]
+    lk_items = [x for x in items if _is_lalkitab_dosha_item(x)]
 
     parts: list[str] = [
         f"<p><strong>Total Findings:</strong> {len(items)} "
-        f"(Vedic Doshas: {len(vedic_items)} | Lal Kitab Findings: {len(lk_items)})</p>"
+        f"(Classical Vedic Doshas: {len(vedic_items)} &nbsp;|&nbsp; Lal Kitab Findings: {len(lk_items)})</p>"
     ]
 
     if vedic_items:
+        # Detect universal boilerplate remedies repeated across >= 3 classical doshas
+        rem_freq: dict[str, int] = {}
+        rem_sample: dict[str, object] = {}
+        for it in vedic_items:
+            seen_local = set()
+            for r in (it.get("remedies") or []):
+                k = _remedy_dedup_key(r)
+                if k and k not in seen_local:
+                    seen_local.add(k)
+                    rem_freq[k] = rem_freq.get(k, 0) + 1
+                    rem_sample.setdefault(k, r)
+        universal_keys = {k for k, cnt in rem_freq.items() if len(vedic_items) >= 3 and cnt >= max(3, len(vedic_items) // 2)}
+
         parts.append("<h3>1. Classical Vedic Doshas &amp; Traditional Remedies</h3>")
         for idx, it in enumerate(vedic_items, 1):
-            rems = it.get("remedies") or []
-            rem_li = "".join(f"{_pus_format_dosha_remedy_li(r)}" for r in rems[:8])
-            canc = str(it.get("cancellation") or "").strip()
+            raw_rems = it.get("remedies") or []
+            specific_rems = []
+            seen_r = set()
+            for r in raw_rems:
+                k = _remedy_dedup_key(r)
+                if k in universal_keys or k in seen_r:
+                    continue
+                seen_r.add(k)
+                specific_rems.append(r)
+
+            rem_li = "".join(
+                f"<li style='margin:3px 0;line-height:1.4;'>{_format_remedy_html(r, compact=False)}</li>"
+                for r in specific_rems[:6]
+            )
+            detail_clean = _clean_inline_dict_text(str(it.get("detail") or "-"))
+            canc = _clean_inline_dict_text(str(it.get("cancellation") or "").strip())
             parts.append(
                 "<div class='bphs-yoga'>"
                 f"<h3>{idx}. {html.escape(str(it.get('name', 'Dosha')))} "
                 f"<span style='font-weight:normal;font-size:0.88em;'>[{html.escape(str(it.get('severity', 'Variable')))} · {html.escape(str(it.get('category', '-')))}]</span></h3>"
-                f"<p><strong>Chart Condition:</strong> {html.escape(str(it.get('detail', '-')))}</p>"
+                f"<p><strong>Chart Condition:</strong> {html.escape(detail_clean)}</p>"
                 f"<p><strong>Classical Effects:</strong> {html.escape(str(it.get('effects', '-')))}</p>"
                 + (f"<p><strong>Cancellation / Mitigation:</strong> {html.escape(canc)}</p>" if canc else "")
-                + (f"<p><strong>Remedies:</strong></p><ul style='margin:2px 0 4px 18px;'>{rem_li}</ul>" if rem_li else "")
+                + (f"<p><strong>Specific Remedies:</strong></p><ul style='margin:3px 0 4px 18px;padding-left:4px;'>{rem_li}</ul>" if rem_li else "")
                 + "</div>"
             )
 
+        if universal_keys:
+            univ_li = "".join(
+                f"<li style='margin:3px 0;line-height:1.4;'>{_format_remedy_html(rem_sample[k], compact=False)}</li>"
+                for k in universal_keys
+            )
+            parts.append(
+                "<div class='bphs-yoga' style='border-left-color:#15803d;background:#f8fafc;padding:8px 12px;'>"
+                "<h3>Universal Protective Remedies (Recommended Across All Classical Doshas Above)</h3>"
+                f"<ul style='margin:3px 0 4px 18px;padding-left:4px;'>{univ_li}</ul>"
+                "</div>"
+            )
+
     if lk_items:
-        parts.append("<h3>2. Lal Kitab Predictions, Karmic Debts &amp; Upayas</h3>")
+        parts.append("<h3>2. Lal Kitab Predictions, Karmic Rules &amp; Upayas</h3>")
         rows = []
         for idx, it in enumerate(lk_items, 1):
-            rems = it.get("remedies") or []
-            rem_txt = "; ".join(_pus_format_dosha_remedy_text(r) for r in rems[:4]) or "-"
-            sev = str(it.get("severity", "-"))
-            cls = " class='highlight'" if "high" in sev.lower() else ""
+            nm = str(it.get("name", "-")).strip()
+            if nm.startswith("[LK]"):
+                nm = nm[4:].strip()
+            cat = str(it.get("sub_group") or it.get("category") or "-").replace("Lal Kitab - ", "").strip()
+            sev = str(it.get("severity", "-")).strip()
+            cond_txt = _clean_inline_dict_text(str(it.get("detail") or "").strip())
+            eff_txt = str(it.get("effects") or it.get("practical_summary") or "").strip()
+            ind_parts = []
+            if eff_txt:
+                ind_parts.append(html.escape(eff_txt))
+            if cond_txt and cond_txt.lower() not in eff_txt.lower():
+                ind_parts.append(f"<span style='font-size:0.86em;color:#475569;'><b>Condition:</b> {html.escape(cond_txt)}</span>")
+
+            seen_lk = set()
+            lk_rem_blocks = []
+            for r in (it.get("remedies") or []):
+                k = _remedy_dedup_key(r)
+                if k in seen_lk:
+                    continue
+                seen_lk.add(k)
+                lk_rem_blocks.append(f"<div style='margin:2px 0;'>• {_format_remedy_html(r, compact=True)}</div>")
+                if len(lk_rem_blocks) >= 4:
+                    break
+
+            sev_low = sev.lower()
+            cls = " class='highlight'" if "high" in sev_low else (" class='strong'" if "positive" in sev_low else "")
             rows.append(
                 f"<tr{cls}><td>{idx}</td>"
-                f"<td class='left'><strong>{html.escape(str(it.get('name', '-')))}</strong><br/>"
-                f"<span style='font-size:0.85em;color:#555;'>{html.escape(str(it.get('sub_group', it.get('category', '-'))))}</span></td>"
-                f"<td>{html.escape(sev)}</td>"
-                f"<td class='left'>{html.escape(str(it.get('detail') or it.get('practical_summary') or it.get('effects') or '-'))}</td>"
-                f"<td class='left'>{html.escape(rem_txt)}</td></tr>"
+                f"<td class='left'><strong>{html.escape(nm)}</strong><br/>"
+                f"<span style='font-size:0.84em;color:#555;'>{html.escape(cat)}</span></td>"
+                f"<td><strong>{html.escape(sev)}</strong></td>"
+                f"<td class='left'>{'<br/>'.join(ind_parts) or '-'}</td>"
+                f"<td class='left'>{''.join(lk_rem_blocks) or '-'}</td></tr>"
             )
         parts.append(
-            "<table><thead><tr><th>#</th><th>Lal Kitab Combination</th><th>Severity</th>"
-            "<th>Indication / Condition</th><th>Lal Kitab Remedies (Upaya)</th></tr></thead>"
-            f"<tbody>{''.join(rows)}</tbody></table>"
+            "<table><thead><tr>"
+            "<th style='width:4%;'>#</th>"
+            "<th style='width:18%;'>Lal Kitab Rule</th>"
+            "<th style='width:9%;'>Level</th>"
+            "<th style='width:31%;'>Indication &amp; Chart Condition</th>"
+            "<th style='width:38%;'>Lal Kitab Upayas (Remedies)</th>"
+            f"</tr></thead><tbody>{''.join(rows)}</tbody></table>"
         )
 
     out.append(_loc_html("".join(parts), lang))
@@ -2307,25 +2658,3 @@ def render_all_unified_sections_html(chart: dict, options: dict, lang: str, styl
             out.append(f"<p class='warning'>{html.escape(label)} print error: {html.escape(str(exc))}</p>")
     return out
 
-# === DESKTOP_UI_BRIDGE_V1 ===
-def _anth_load_desktop_ui_companion(_mod_globals: dict, _companion_name: str) -> bool:
-    """Auto-load companion `-D.py` Desktop UI into module namespace on Desktop; skipped on Web/Cloud."""
-    import os as _os
-    from pathlib import Path as _Path
-    if _os.environ.get("ANTHARYAAMI_WEB_MODE", "").strip().lower() in ("1", "true", "yes"):
-        return False
-    _f = _mod_globals.get("__file__", "")
-    _base = _Path(_f).resolve().parent if _f else _Path.cwd()
-    _cand = _base / _companion_name
-    if not _cand.is_file():
-        import sys as _sys
-        _mp = getattr(_sys, "_MEIPASS", None)
-        if _mp and (_Path(_mp) / _companion_name).is_file():
-            _cand = _Path(_mp) / _companion_name
-    if not _cand.is_file():
-        return False
-    _src = _cand.read_text(encoding="utf-8-sig")
-    exec(compile(_src, str(_cand), "exec"), _mod_globals)
-    return True
-
-_anth_load_desktop_ui_companion(globals(), "print_unified_systems-D.py")
