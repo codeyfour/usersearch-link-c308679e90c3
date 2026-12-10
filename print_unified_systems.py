@@ -1536,6 +1536,48 @@ def _pus_format_dosha_remedy_li(rem, tr_fn=None) -> str:
     return f"<li>{_html.escape(_tr(str(obj).strip()))}</li>"
 
 
+def _pus_format_dosha_remedy_text(rem, tr_fn=None) -> str:
+    """Format a V14 structured Dosha/Lal Kitab remedy dict (or string) as clean inline text."""
+    import ast as _ast
+    import html as _html
+
+    def _tr(val: str) -> str:
+        if callable(tr_fn) and val:
+            try:
+                return str(tr_fn(val))
+            except Exception:
+                pass
+        return val
+
+    obj = rem
+    if isinstance(obj, str):
+        unesc = _html.unescape(obj).strip()
+        if unesc.startswith("{") and unesc.endswith("}"):
+            try:
+                parsed = _ast.literal_eval(unesc)
+                if isinstance(parsed, dict):
+                    obj = parsed
+            except Exception:
+                pass
+
+    if isinstance(obj, dict):
+        r_type = _tr(str(obj.get("type", "")).strip())
+        title = _tr(str(obj.get("remedy") or obj.get("title") or obj.get("name") or "").strip())
+        head = f"[{r_type}] {title}" if (r_type and title) else (title or r_type)
+        parts = []
+        for lbl, key in (
+            ("Mantra", "mantra"), ("Deity", "deity"), ("Day", "day"),
+            ("Gem", "gem"), ("Daan", "daan"), ("Count", "count"), ("Notes", "notes"),
+        ):
+            val = obj.get(key)
+            if val is not None and str(val).strip() not in ("", "-", "None", "N/A"):
+                s_val = str(val).strip()
+                parts.append(f"{_tr(lbl)}: {s_val if key == 'Mantra' else _tr(s_val)}")
+        return f"{head} ({' | '.join(parts)})" if parts else head
+
+    return _tr(str(obj).strip())
+
+
 def render_vedic_dosha_remedies_html(chart: dict, options: dict, lang: str, add_heading_fn) -> list[str]:
     if not options.get("inc_vedic_dosha_remedies", False):
         return []
@@ -1569,7 +1611,7 @@ def render_vedic_dosha_remedies_html(chart: dict, options: dict, lang: str, add_
         parts.append("<h3>1. Classical Vedic Doshas &amp; Traditional Remedies</h3>")
         for idx, it in enumerate(vedic_items, 1):
             rems = it.get("remedies") or []
-            rem_li = "".join(f"{_pus_format_dosha_remedy_li(str(r))}" for r in rems[:8])
+            rem_li = "".join(f"{_pus_format_dosha_remedy_li(r)}" for r in rems[:8])
             canc = str(it.get("cancellation") or "").strip()
             parts.append(
                 "<div class='bphs-yoga'>"
@@ -1587,7 +1629,7 @@ def render_vedic_dosha_remedies_html(chart: dict, options: dict, lang: str, add_
         rows = []
         for idx, it in enumerate(lk_items, 1):
             rems = it.get("remedies") or []
-            rem_txt = "; ".join(str(r) for r in rems[:4]) or "-"
+            rem_txt = "; ".join(_pus_format_dosha_remedy_text(r) for r in rems[:4]) or "-"
             sev = str(it.get("severity", "-"))
             cls = " class='highlight'" if "high" in sev.lower() else ""
             rows.append(
